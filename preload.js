@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Menu event listeners
   onNewNote: (callback) => ipcRenderer.on('new-note', () => callback()),
+  onExportNote: (callback) => ipcRenderer.on('export-note', () => callback()),
+  onFindInNote: (callback) => ipcRenderer.on('find-in-note', () => callback()),
   onSaveNote: (callback) => ipcRenderer.on('save-note', () => callback()),
   onToggleHistory: (callback) => ipcRenderer.on('toggle-history', () => callback()),
   onToggleFullscreen: (callback) => ipcRenderer.on('toggle-fullscreen', () => callback()),

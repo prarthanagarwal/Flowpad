@@ -24,7 +24,8 @@ import {
     saveCurrentNote,
     deleteNote as deleteNoteHandler,
     togglePinNote,
-    loadNotes
+    loadNotes,
+    withLiveContent
 } from './modules/notes/index.js';
 
 // Editor
@@ -32,7 +33,9 @@ import {
     initEditor,
     initFormatting,
     handleListKey,
-    executeCommand
+    executeCommand,
+    openFind,
+    htmlToText
 } from './modules/editor/index.js';
 
 // Folders
@@ -99,7 +102,7 @@ async function initialize() {
     initFormatting();
 
     // Set up context menu callbacks for note operations
-    setNoteContextCallbacks(handleDeleteNote, doRenderNotesList, handleTogglePinNote);
+    setNoteContextCallbacks(handleDeleteNote, doRenderNotesList, handleTogglePinNote, handleExportNote);
 
     // THEN load data and render
     await loadFolders();
@@ -250,6 +253,13 @@ async function handleDeleteNote(noteId) {
     await deleteNoteHandler(noteId, handleCreateNewNote, doRenderNotesList);
 }
 
+async function handleExportNote(note) {
+    const live = withLiveContent(note);
+    const result = await window.electronAPI.exportNote({ ...live, text: htmlToText(live.content) });
+    if (result.error === 'Export cancelled') return;
+    document.getElementById('saveStatus').textContent = result.success ? 'Exported' : 'Export failed';
+}
+
 // ===== AUTO-SAVE =====
 let autoSaveTimeout;
 function autoSave() {
@@ -316,8 +326,15 @@ function handleKeyDown(e) {
         return;
     }
 
+    // Find in note
+    if ((isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && e.key === 'f') {
+        e.preventDefault();
+        openFind();
+        return;
+    }
+
     // Toggle history
-    if ((isMac ? e.metaKey : e.ctrlKey) && e.key === 'h') {
+    if ((isMac ? e.metaKey : e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
         e.preventDefault();
         toggleSidebar();
         return;
@@ -361,7 +378,7 @@ function updateFontFamily(family) {
     handleSaveCurrentNote();
 }
 
-// Popular Google Fonts list for surprise feature
+// The Surprise button used to pick from these, and older notes still use them.
 const googleFonts = [
     'Inter', 'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Raleway', 'Source Sans Pro',
     'Playfair Display', 'Merriweather', 'Lora', 'Crimson Text', 'Libre Baskerville', 'PT Serif',
@@ -379,7 +396,7 @@ const googleFonts = [
 const loadedFonts = new Set();
 
 // Load a Google Font dynamically
-async function loadGoogleFont(fontName) {
+function loadGoogleFont(fontName) {
     // Normalize font name for Google Fonts API (replace spaces with +)
     const fontNameNormalized = encodeURIComponent(fontName).replace(/%20/g, '+');
 
@@ -398,29 +415,6 @@ async function loadGoogleFont(fontName) {
 
     // Mark as loaded
     loadedFonts.add(fontName);
-
-    // Wait a bit for font to load
-    return new Promise((resolve) => {
-        setTimeout(resolve, 100);
-    });
-}
-
-async function surpriseFont() {
-    if (!state.currentNote) return;
-
-    // Get current font and filter it out
-    const currentFont = state.currentNote.fontFamily;
-    const otherFonts = googleFonts.filter(font => font !== currentFont);
-
-    // Pick random font
-    const randomIndex = Math.floor(Math.random() * otherFonts.length);
-    const randomFont = otherFonts[randomIndex];
-
-    // Load the font from Google Fonts
-    await loadGoogleFont(randomFont);
-
-    // Apply the font
-    updateFontFamily(randomFont);
 }
 
 // ===== TIME DISPLAY =====
@@ -442,16 +436,13 @@ function updateTooltips() {
     if (italicBtn) italicBtn.title = `Italic (${modKey}+I)`;
     if (underlineBtn) underlineBtn.title = `Underline (${modKey}+U)`;
     if (newNoteBtn) newNoteBtn.title = `New Note (${modKey}+N)`;
-    if (historyBtn) historyBtn.title = `Toggle History (${modKey}+H)`;
+    if (historyBtn) historyBtn.title = `Toggle History (${modKey}+Shift+H)`;
 }
 
 // ===== EVENT LISTENERS =====
 function setupEventListeners() {
     // New note button
     newNoteBtn?.addEventListener('click', handleCreateNewNote);
-
-    // Surprise font button
-    document.getElementById('surpriseBtn')?.addEventListener('click', surpriseFont);
 
     // Window controls
     document.getElementById('minimizeBtn')?.addEventListener('click', () => {
@@ -464,7 +455,7 @@ function setupEventListeners() {
 
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
-        if (e.target === editor || e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && ['s', 'n', 'h'].includes(e.key.toLowerCase()))) handleKeyDown(e);
+        if (e.target === editor || e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && ['s', 'n', 'h', 'f'].includes(e.key.toLowerCase()))) handleKeyDown(e);
     });
 
     // Search
@@ -481,6 +472,8 @@ function setupEventListeners() {
     // Menu event listeners
     window.electronAPI.onNewNote(handleCreateNewNote);
     window.electronAPI.onSaveNote(handleSaveCurrentNote);
+    window.electronAPI.onExportNote(() => state.currentNote && handleExportNote(state.currentNote));
+    window.electronAPI.onFindInNote(openFind);
     window.electronAPI.onToggleHistory(toggleSidebar);
     window.electronAPI.onToggleFullscreen(toggleFullscreen);
 }

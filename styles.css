@@ -1384,7 +1384,6 @@ body.light-mode .note-context-menu .context-menu-separator {
 
 /* Hide icons in normal view - only show at minimum width */
 #themeBtn i,
-#surpriseBtn i,
 #fullscreenBtn i,
 #fontBtn i,
 #fontsizeBtn i {
@@ -1403,7 +1402,6 @@ body.light-mode .note-context-menu .context-menu-separator {
     
     /* Show icons at minimum width */
     #themeBtn i,
-    #surpriseBtn i,
     #fullscreenBtn i,
     #fontBtn i,
     #fontsizeBtn i {
@@ -1581,3 +1579,25 @@ body.light-mode .note-pin-badge {
 .editor ul > li::marker {
     content: var(--list-marker, normal);
 }
+
+/* Find in note */
+.find-bar {
+    position: absolute;
+    top: 12px;
+    right: 24px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    background-color: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+.find-bar[hidden] { display: none; }
+.find-bar .search-input { width: 180px; padding: 5px 10px; font-size: 13px; }
+#findCount { min-width: 64px; text-align: center; font-size: 11px; color: #888; }
+body.light-mode .find-bar { background-color: #fefae0; border-color: #e0e0e0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
+body.light-mode #findCount { color: #666; }
+::highlight(find-match) { background-color: rgba(255, 196, 0, 0.35); }
+::highlight(find-current) { background-color: #ff9f1a; color: #1a1a1a; }

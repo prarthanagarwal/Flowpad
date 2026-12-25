@@ -57,10 +57,6 @@ test('file names remove forbidden title characters and bound length', () => {
 test('legacy Flowpad underline markers keep their formatting', async () => {
   assert.match(await convertMarkdownToHtml('__underlined__ and **bold**', true), /<u>underlined<\/u> and <strong>bold<\/strong>/);
 });
-test('plain text export removes formatting and keeps line separation', () => {
-  const { convertHtmlToText } = require('../src/shared/utils');
-  assert.equal(convertHtmlToText('<h1>Title</h1><div><b>Body</b></div>'), 'Title\nBody');
-});
 test('dash and bullet marker attributes survive sanitization while other values are removed', () => {
   const html = '<ul data-marker="dash"><li>Dash</li></ul><ul data-marker="bullet"><li>Dot</li></ul>';
   assert.equal(sanitizeNoteHtml(html), html);

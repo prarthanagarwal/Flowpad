@@ -6,6 +6,7 @@ const fsSync = require('fs');
 const path = require('path');
 const os = require('os');
 const { randomUUID } = require('crypto');
+const { shell } = require('electron');
 const Store = require('electron-store');
 const {
   generateNoteFilename,
@@ -215,8 +216,7 @@ async function removeNote(noteId) {
     const existingFile = await findFileByNoteId(noteId);
 
     if (existingFile) {
-      const filepath = path.join(NOTES_DIR, existingFile);
-      await fs.unlink(filepath);
+      await shell.trashItem(path.join(NOTES_DIR, existingFile));
     }
 
     return { success: true };

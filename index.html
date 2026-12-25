@@ -63,6 +63,13 @@
                 <div class="editor-wrapper">
                     <div id="editor" role="textbox" aria-label="Note content" aria-multiline="true" class="editor" contenteditable="true" spellcheck="false"></div>
                     <div class="editor-placeholder" id="editorPlaceholder">Start writing your note...</div>
+                    <div class="find-bar" id="findBar" role="search" hidden>
+                        <input type="text" id="findInput" class="search-input" placeholder="Find in note" aria-label="Find in note" spellcheck="false">
+                        <span id="findCount" role="status"></span>
+                        <button class="window-control-btn" id="findPrevious" title="Previous (Shift+Enter)" aria-label="Previous match"><i class="ph ph-caret-up"></i></button>
+                        <button class="window-control-btn" id="findNext" title="Next (Enter)" aria-label="Next match"><i class="ph ph-caret-down"></i></button>
+                        <button class="window-control-btn" id="findClose" title="Close (Esc)" aria-label="Close find"><i class="ph ph-x"></i></button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -70,10 +77,6 @@
         <!-- Bottom Toolbar -->
         <div class="bottom-toolbar">
             <div class="toolbar-left">
-                <button id="surpriseBtn" class="toolbar-btn" title="Surprise">
-                    <i class="ph ph-ghost"></i>
-                    <span>Surprise</span>
-                </button>
                 <div class="font-family-dropdown" id="fontDropdown">
                     <button id="fontBtn" class="toolbar-btn" title="Font Family">
                         <i class="ph ph-textbox" style="font-size: 16px;"></i>
@@ -246,6 +249,10 @@
         </div>
         <div class="context-menu-direct-folders" id="directFolderList" style="display: none;">
             <!-- Folders populated directly when folder icon clicked -->
+        </div>
+        <div class="context-menu-item" data-action="export-note" id="exportContextMenuItem">
+            <i class="ph ph-export" style="font-size: 12px;"></i>
+            Export…
         </div>
         <div class="context-menu-separator" id="noteContextMenuSeparator"></div>
         <div class="context-menu-item" data-action="delete-note" id="deleteContextMenuItem">

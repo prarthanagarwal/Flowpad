@@ -55,6 +55,8 @@ const packagerConfig = {
     /^\/\.env(?:\.|$)/,
     /^\/certificates(?:\/|$)/,
     /^\/scripts(?:\/|$)/,
+    /^\/(?:\.agents|\.cursor|tools)(?:\/|$)/,
+    /^\/(?:PROGRESS_REPORT\.md|skills-lock\.json)$/,
   ],
   // App metadata
   name: 'flowpad',

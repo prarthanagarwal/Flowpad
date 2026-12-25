@@ -231,11 +231,15 @@ function readClipboardHtml(html) {
     return readLines(body, { foreign: true, tightParagraphs: /class=["']?Mso|Cocoa HTML Writer/i.test(html) });
 }
 
-function handlePaste(e) {
-    e.preventDefault();
+// Text files get the same lines and list markers as a plain-text paste.
+export function htmlToText(html) {
+    return linesToText(readLines(new DOMParser().parseFromString(html, 'text/html').body));
+}
+
+function insertData(data) {
     endUndoStep();
-    const text = e.clipboardData.getData('text/plain');
-    const html = e.clipboardData.getData('text/html');
+    const text = data.getData('text/plain');
+    const html = data.getData('text/html');
     const lines = html ? readClipboardHtml(html) : null;
     if (lines?.some(({ block, runs }) => block.type !== 'div' || runs.some(run => run.marks.length))) {
         const heading = getCurrentBlock()?.closest('h1,h2,h3');
@@ -249,6 +253,30 @@ function handlePaste(e) {
     } else if (text) {
         insertPlainText(text);
     }
+}
+
+function handlePaste(e) {
+    e.preventDefault();
+    insertData(e.clipboardData);
+}
+
+// Moving text within the note stays native, which keeps it a single undo step.
+let draggingOwnText = false;
+function handleDrop(e) {
+    if (draggingOwnText) {
+        // Moving the text can remove the element that would have reported dragend.
+        draggingOwnText = false;
+        return;
+    }
+    e.preventDefault();
+    const range = document.caretRangeFromPoint(e.clientX, e.clientY);
+    e.currentTarget.focus();
+    if (range && e.currentTarget.contains(range.startContainer)) {
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+    insertData(e.dataTransfer);
 }
 
 function handleCopy(e) {
@@ -266,4 +294,7 @@ export function initClipboard(editor) {
     editor.addEventListener('paste', handlePaste);
     editor.addEventListener('copy', handleCopy);
     editor.addEventListener('cut', handleCopy);
+    editor.addEventListener('drop', handleDrop);
+    editor.addEventListener('dragstart', () => { draggingOwnText = true; });
+    editor.addEventListener('dragend', () => { draggingOwnText = false; });
 }

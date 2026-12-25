@@ -19,18 +19,20 @@ Tested on 27 October 2026 on macOS, Apple Silicon, using real Electron 45 window
 | Plain text quotes | Continuation, splitting at the caret, exiting an empty quote, saving | Pass |
 | Formatting | Title/body headings, bold, italic, underline, strike, inline formatting within lists | Pass |
 | Undo and redo | Text insertion, paste, cut, lists, editing after switching to another note | Pass |
-| Clipboard | Plain-text paste at caret, multiline text, emoji, copy/cut/paste context menus | Pass |
+| Clipboard | Plain-text paste at caret, multiline text, emoji, copy/cut/paste context menus, dragging text in and within a note | Pass |
 | Titles and previews | First-line title, heading title, separate block boundaries, sidebar updates | Pass |
 | Word count | Adjacent blocks, list markers, reset on a new note | Pass |
 | Search | Body match, no results, keeping the active query after saves, folder filtering | Pass |
 | Pin notes | Pin order, pinning with unsaved text, persistence alongside new notes | Pass |
-| Delete notes | Active-note deletion, avoiding resurrection, replacement note, cancelling with keyboard | Pass |
+| Delete notes | Active-note deletion, avoiding resurrection, replacement note, cancelling with keyboard, moving the file to the Trash, failed deletion | Pass |
 | Folders | Create, rename, empty names, cancel, move by menu, drag onto folder, filtering, delete | Pass |
 | Folder persistence | Names and membership, concurrent rename/delete and stale note writes, keeping recent content | Pass |
-| Theme and fonts | Light/dark persistence, bundled fonts, note-specific fonts, surprise-font selection and stylesheet restoration | Pass |
+| Theme and fonts | Light/dark persistence, bundled fonts, note-specific fonts, stylesheet restoration for notes that use a Google font | Pass |
 | Dropdowns and dialogs | Selection retained for formatting, Escape dismissal, Delete/Cancel keyboard behavior | Pass |
 | Window controls | Minimize/restore, saved bounds, fullscreen state and Escape after native transition completion | Pass |
-| Export service | Markdown formatting, plain text, cancelled export, successful filesystem writes | Pass |
+| Export | File menu and note menu, Markdown formatting, plain text with list markers, cancelled export | Pass |
+| Find in note | Match counts across formatting, next/previous, scrolling, note left unchanged | Pass |
+| Quick note and menus | Restoring a minimized window, unique shortcuts, each Check for Updates message (simulated updater) | Pass |
 | Legacy notes | Markdown import, old underline syntax, former task text, stable IDs for metadata-less files | Pass |
 | Store migration | Successful migration, failed source retention, not overwriting newer existing files | Pass |
 | Write integrity | Fifteen concurrent revisions, rename collision, original file retention on failure, save/delete ordering | Pass |
@@ -63,7 +65,7 @@ Only one app process may write a profile at a time. Launching the app again focu
 
 ## Verification
 
-- `npm test`: 16 storage/conversion tests and 60 real Electron scenarios, four at a time.
+- `npm test`: 15 storage/conversion tests and 67 real Electron scenarios, four at a time.
 - `npm run lint`: clean.
 - `npm run build:vite`: renderer, main and preload builds succeed.
 - Electron skill security scan: passes.
@@ -76,7 +78,7 @@ Run `npm test` to reproduce the suite. Playwright uses the installed Electron ex
 
 ## Limits
 
-This is a finite regression suite, not a claim to have exhausted every possible interaction. Windows/Linux runtime behavior, Intel macOS, Windows tray and installer shortcuts, signing/notarization, publishing and a real auto-update installation were not exercised on this Mac. Native export dialogs use controlled return values during tests; actual exported files are verified. Remote font responses are controlled in the surprise-font test, so CDN delivery is not certified.
+This is a finite regression suite, not a claim to have exhausted every possible interaction. Windows/Linux runtime behavior, Intel macOS, Windows tray and installer shortcuts, signing/notarization, publishing and a real auto-update installation were not exercised on this Mac. Native export dialogs use controlled return values during tests; actual exported files are verified. Remote font responses are controlled in the Google font test, so CDN delivery is not certified.
 
 The runtime upgrade requires macOS 13 or later, and the build tools require Node 22.13 or later. Abrupt process termination or power loss before the autosave debounce completes can still lose an unsaved edit; ordinary close and reload explicitly flush it.
 

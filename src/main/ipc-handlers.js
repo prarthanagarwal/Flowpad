@@ -16,7 +16,7 @@ function handle(channel, callback) {
     return callback(event, ...args);
   });
 }
-const { sanitizeFilename, convertHtmlToMarkdown, convertHtmlToText, createFrontmatter } = require('../shared/utils');
+const { sanitizeFilename, convertHtmlToMarkdown, createFrontmatter } = require('../shared/utils');
 
 // ===== NOTE OPERATIONS =====
 function setupNoteHandlers() {
@@ -81,7 +81,7 @@ function setupNoteHandlers() {
           exportContent = createFrontmatter({ ...note, contentFormat: 'markdown' }) + markdownContent;
         } else {
           // Export as plain text
-          exportContent = convertHtmlToText(note.content);
+          exportContent = note.text;
         }
         
         await fs.writeFile(filePath, exportContent, 'utf8');

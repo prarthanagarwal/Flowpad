@@ -1,12 +1,13 @@
 // ===== MAIN PROCESS - APP LIFECYCLE & WINDOW MANAGEMENT =====
 // Handles Electron app lifecycle, window creation, and menu setup
 
-const { app, BrowserWindow, Menu, shell, Tray } = require('electron');
+const { app, BrowserWindow, globalShortcut, Menu, shell, Tray } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 if (process.env.FLOWPAD_DATA_DIR) app.setPath('userData', path.join(process.env.FLOWPAD_DATA_DIR, 'profile'));
 const storage = require('./storage');
 const { initializeIpcHandlers } = require('./ipc-handlers');
+const { startAutoUpdates, checkForUpdates } = require('./updates');
 
 // ===== SQUIRREL WINDOWS STARTUP HANDLING =====
 // Handle Squirrel events for Windows installation
@@ -141,27 +142,27 @@ let tray = null;
 let closeApproved = false;
 let quitting = false;
 
-// ===== AUTO-UPDATER CONFIGURATION =====
-// Using update-electron-app for simple, automatic updates
-if (app.isPackaged) {
-  const { updateElectronApp } = require('update-electron-app');
-  updateElectronApp({
-    repo: 'PrarthanAgarwal/Flowpad',
-    updateInterval: '1 hour',
-    logger: console
-  });
+startAutoUpdates();
+
+function showWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  app.focus({ steal: true });
+  mainWindow.focus();
+}
+
+// Works from any app while Flowpad is running.
+const QUICK_NOTE_SHORTCUT = 'Control+Alt+N';
+function quickNote() {
+  showWindow();
+  mainWindow?.webContents.send('new-note');
 }
 
 // ===== MULTIPLE INSTANCE SUPPORT =====
 // One writer per profile prevents separate processes from overwriting each other's notes.
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
-});
+app.on('second-instance', showWindow);
 
 // ===== WINDOW CREATION =====
 function createWindow() {
@@ -185,7 +186,6 @@ function createWindow() {
     },
     frame: false,
     transparent: true,
-    titleBarStyle: 'customButtonsOnHover',
     show: false,
     backgroundColor: 'rgba(0,0,0,0)'
   });
@@ -306,8 +306,7 @@ function createMenu() {
       label: app.getName(),
       submenu: [
         { role: 'about' },
-        { type: 'separator' },
-
+        { label: 'Check for Updates…', click: () => checkForUpdates(mainWindow) },
         { type: 'separator' },
         { role: 'services', submenu: [] },
         { type: 'separator' },
@@ -331,10 +330,22 @@ function createMenu() {
         }
       },
       {
+        label: 'Quick Note from Any App',
+        accelerator: QUICK_NOTE_SHORTCUT,
+        click: quickNote
+      },
+      {
         label: 'Save',
         accelerator: 'CmdOrCtrl+S',
         click: () => {
           mainWindow.webContents.send('save-note');
+        }
+      },
+      {
+        label: 'Export Note…',
+        accelerator: 'CmdOrCtrl+Shift+E',
+        click: () => {
+          mainWindow.webContents.send('export-note');
         }
       },
       { type: 'separator' },
@@ -366,7 +377,15 @@ function createMenu() {
         { role: 'cut' },
         { role: 'copy' },
         { role: 'paste' },
-        { role: 'selectall' }
+        { role: 'selectall' },
+        { type: 'separator' },
+        {
+          label: 'Find in Note…',
+          accelerator: 'CmdOrCtrl+F',
+          click: () => {
+            mainWindow.webContents.send('find-in-note');
+          }
+        }
       ]
   });
   
@@ -375,7 +394,7 @@ function createMenu() {
       submenu: [
         {
           label: 'Toggle History',
-          accelerator: 'CmdOrCtrl+H',
+          accelerator: 'CmdOrCtrl+Shift+H',
           click: () => {
             mainWindow.webContents.send('toggle-history');
           }
@@ -389,10 +408,12 @@ function createMenu() {
           }
         },
         { type: 'separator' },
-        { role: 'reload' },
-        { role: 'forcereload' },
-        { role: 'toggledevtools' },
-        { type: 'separator' },
+        ...(app.isPackaged ? [] : [
+          { role: 'reload' },
+          { role: 'forcereload' },
+          { role: 'toggledevtools' },
+          { type: 'separator' }
+        ]),
         { role: 'resetzoom' },
         { role: 'zoomin' },
         { role: 'zoomout' },
@@ -400,6 +421,8 @@ function createMenu() {
         { role: 'togglefullscreen' }
       ]
   });
+
+  template.push({ role: 'windowMenu' });
 
   const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
@@ -418,22 +441,11 @@ function createTray() {
   const trayMenu = Menu.buildFromTemplate([
     {
       label: 'Open Flowpad',
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-        }
-      }
+      click: showWindow
     },
     {
       label: 'New Note',
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-          mainWindow.webContents.send('new-note');
-        }
-      }
+      click: quickNote
     },
     { type: 'separator' },
     {
@@ -443,6 +455,7 @@ function createTray() {
         shell.openPath(storage.getNotesDirectory());
       }
     },
+    { label: 'Check for Updates…', click: () => checkForUpdates(mainWindow) },
     { type: 'separator' },
     {
       label: 'Quit',
@@ -455,12 +468,7 @@ function createTray() {
   tray.setContextMenu(trayMenu);
   
   // Double-click to show window
-  tray.on('double-click', () => {
-    if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
-    }
-  });
+  tray.on('double-click', showWindow);
 }
 
 // ===== APP LIFECYCLE =====
@@ -488,6 +496,7 @@ app.whenReady().then(async () => {
 
   // Create application menu
   createMenu();
+  if (!globalShortcut.register(QUICK_NOTE_SHORTCUT, quickNote)) console.warn(`${QUICK_NOTE_SHORTCUT} is already used by another app`);
   
   // Create system tray (Windows only for now)
   if (process.platform === 'win32') {

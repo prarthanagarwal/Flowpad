@@ -1,9 +1,12 @@
 export * from './lists.js';
 export * from './formatting.js';
+export { openFind } from './find.js';
+export { htmlToText } from './clipboard.js';
 
 import { checkForListActivation, insertBulletList, insertNumberedList } from './lists.js';
 import { updateFormatButtonStates, updateTextStyleUI, handleFormattingReset } from './formatting.js';
 import { initClipboard } from './clipboard.js';
+import { initFind } from './find.js';
 import { endUndoStep } from '../../utils/dom.js';
 import { closeFormattingDropdown } from '../ui/dropdowns.js';
 
@@ -33,6 +36,7 @@ export function initEditor(editor, placeholder, wordCount, onInput) {
         onInput();
     });
     initClipboard(editor);
+    initFind(editor);
     editor.addEventListener('keydown', handleFormattingReset);
     document.addEventListener('selectionchange', () => {
         updateFormatButtonStates();

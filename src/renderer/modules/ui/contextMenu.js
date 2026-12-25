@@ -121,11 +121,13 @@ let contextMenuNote = null;
 let noteDeleteCallback = null;
 let noteListRenderCallback = null;
 let notePinCallback = null;
+let noteExportCallback = null;
 
-export function setNoteContextCallbacks(deleteCallback, renderCallback, pinCallback) {
+export function setNoteContextCallbacks(deleteCallback, renderCallback, pinCallback, exportCallback) {
     noteDeleteCallback = deleteCallback;
     noteListRenderCallback = renderCallback;
     notePinCallback = pinCallback;
+    noteExportCallback = exportCallback;
 }
 
 function showNoteContextMenu(event, note, moveOnly = false) {
@@ -138,6 +140,8 @@ function showNoteContextMenu(event, note, moveOnly = false) {
     const directFolderList = document.getElementById('directFolderList');
     const pinItem = document.getElementById('pinContextMenuItem');
     const deleteItem = document.getElementById('deleteContextMenuItem');
+    const exportItem = document.getElementById('exportContextMenuItem');
+    exportItem.style.display = moveOnly ? 'none' : 'flex';
     const separator = document.getElementById('noteContextMenuSeparator');
     const pinLabel = document.getElementById('pinContextMenuLabel');
 
@@ -591,6 +595,10 @@ export function initContextMenu(executeCommand) {
                     await notePinCallback(contextMenuNote);
                     hideNoteContextMenu();
                 }
+                break;
+            case 'export-note':
+                noteExportCallback(contextMenuNote);
+                hideNoteContextMenu();
                 break;
             case 'delete-note':
                 if (contextMenuNote && noteDeleteCallback) {

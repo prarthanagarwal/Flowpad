@@ -74,13 +74,6 @@ async function convertHtmlToMarkdown(htmlContent) {
   return service.turndown(document.body.innerHTML);
 }
 
-function convertHtmlToText(htmlContent) {
-  const { parseHTML } = require('linkedom');
-  const { document } = parseHTML('<html><body></body></html>');
-  document.body.innerHTML = sanitizeNoteHtml(htmlContent);
-  return document.body.innerText;
-}
-
 async function convertMarkdownToHtml(markdownContent, legacyUnderline = false) {
   const { Marked, Renderer } = await import('marked');
   // Retire legacy task syntax without dropping task text.
@@ -161,7 +154,6 @@ const exportsMap = {
   generateNoteFilename,
   formatDateTime,
   convertHtmlToMarkdown,
-  convertHtmlToText,
   convertMarkdownToHtml,
   createFrontmatter,
   parseFrontmatter,

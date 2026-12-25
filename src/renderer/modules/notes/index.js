@@ -231,12 +231,14 @@ export async function deleteNote(noteId, createNewNoteCallback, renderListCallba
 
     showDeleteConfirmation(
         `Delete "${noteTitle.length > 20 ? noteTitle.substring(0, 18) + '...' : noteTitle}"?`,
-        'This action cannot be undone.',
+        `You can get it back from the ${navigator.platform.includes('Mac') ? 'Trash' : 'Recycle Bin'}.`,
         async () => {
             try {
                 await pendingSave;
                 const result = await window.electronAPI.deleteNote(noteId);
-                if (result.success) {
+                if (!result.success) {
+                    document.getElementById('saveStatus').textContent = 'Could not delete the note';
+                } else {
                     removeNoteFromCache(noteId);
                     
                     if (currentNote && currentNote.id === noteId) {
