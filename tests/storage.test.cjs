@@ -76,3 +76,16 @@ test('dash and bullet lists keep distinct markers through Markdown export and im
   assert.match(restored, /<ul data-marker="dash">/);
   assert.match(restored, /<ul data-marker="bullet">/);
 });
+test('imported Markdown keeps its own blank lines and adds none inside lists', async () => {
+  assert.equal(await convertMarkdownToHtml('one\n\n\ntwo\n\n- A\n  - B\n- C\n'),
+    '<p>one</p><div><br></div><div><br></div><p>two</p><div><br></div><ul data-marker="dash"><li>A<ul data-marker="dash"><li>B</li></ul></li><li>C</li></ul>');
+  assert.match(await convertMarkdownToHtml('```\na\n\nb\n```'), /a\n\nb/);
+});
+test('Markdown export keeps nesting written by the editor', async () => {
+  assert.equal(await convertHtmlToMarkdown('<ol><li>A</li><ol><li>B</li></ol><li>C</li></ol>'), '1.  A\n    1.  B\n2.  C');
+});
+test('sanitizer shortcut only skips HTML made entirely of plain editor tags', () => {
+  for (const html of ['<div>a</div><script>x</script>', '<<b>script>x</script>', '<div title="<b>">a</div>', '<b onclick="x">a</b>', '<ul data-marker="x"><li>a</li></ul>']) {
+    assert.doesNotMatch(sanitizeNoteHtml(html), /<script|onclick|title=|data-marker/);
+  }
+});

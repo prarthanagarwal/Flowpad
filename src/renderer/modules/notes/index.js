@@ -15,61 +15,24 @@ import {
     addNoteToCache,
     removeNoteFromCache
 } from '../../state.js';
-import { normalizeHtmlForComparison, getPlainText } from '../../utils/dom.js';
-import { closeSidebar, updateSidebarNoteTitle } from '../sidebar/index.js';
+import { getNoteText } from '../../utils/dom.js';
+import { closeSidebar } from '../sidebar/index.js';
 import { updatePlaceholder, updateWordCount } from '../editor/index.js';
 import { showDeleteConfirmation } from '../ui/contextMenu.js';
 
-// Extract title from content - gets ONLY the first line
-export function extractTitleFromContent(content) {
-    if (!content) return 'New Note';
-
-    return getPlainText(content).split('\n').find(line => line.trim())?.trim() || 'New Note';
-}
-
-// Update title from editor content
-export function updateTitleFromContent(editor, currentNoteTitle) {
-    if (!currentNote) return;
-
-    const editorContent = editor.innerHTML;
-    const newTitle = extractTitleFromContent(editorContent);
-
-    if (currentNote.title !== newTitle) {
-        currentNote.title = newTitle;
-
-        // Limit title bar display to 15 characters max
-        let displayTitle = newTitle;
-        if (displayTitle.length > 15) {
-            displayTitle = displayTitle.substring(0, 12) + '...';
-        }
-
-        currentNoteTitle.textContent = displayTitle;
-        currentNote.content = editorContent;
-
-        // Debounced sidebar update
-        debouncedSidebarUpdate(currentNote);
-    }
-}
-
-// Debounced sidebar update
-let sidebarUpdateTimeout;
-function debouncedSidebarUpdate(note) {
-    clearTimeout(sidebarUpdateTimeout);
-    sidebarUpdateTimeout = setTimeout(() => {
-        updateSidebarNoteTitle(note);
-    }, 100);
+// Pin and folder changes write the whole note, so they must carry text that is not saved yet.
+export function withLiveContent(note) {
+    if (currentNote?.id !== note.id) return note;
+    const content = document.getElementById('editor').innerHTML;
+    return { ...currentNote, content, title: getNoteText({ content }).title };
 }
 
 // Load a specific note
-export async function loadNote(note, editor, currentNoteTitle, saveCurrentNoteCallback, applyNoteFontSettingsCallback, editorPlaceholder, wordCountElement) {
+export async function loadNote(note, editor, saveCurrentNoteCallback, applyNoteFontSettingsCallback, editorPlaceholder, wordCountElement) {
     // Save current note before switching if content has changed
     if (currentNote) {
-        const hasUnsavedChanges = isNoteDirty || 
-            normalizeHtmlForComparison(currentNote.originalContent) !== normalizeHtmlForComparison(editor.innerHTML);
-        if (hasUnsavedChanges) {
-            do {
-                if (!await saveCurrentNoteCallback()) return false;
-            } while (currentNote && currentNote.originalContent !== editor.innerHTML);
+        while (currentNote && currentNote.originalContent !== editor.innerHTML) {
+            if (!await saveCurrentNoteCallback()) return false;
         }
     }
 
@@ -98,9 +61,11 @@ export async function loadNote(note, editor, currentNoteTitle, saveCurrentNoteCa
     }
 
     // Set editor content
-    const noteContent = currentNote.content || '';
-    editor.innerHTML = noteContent;
-    currentNote.content = noteContent;
+    editor.innerHTML = currentNote.content || '';
+    // Chromium's list commands need nested lists beside their parent item, not inside it.
+    editor.querySelectorAll('li > :is(ul, ol):last-child').forEach(list => {
+        if (!list.nextSibling) list.parentElement.after(list);
+    });
 
     // Update placeholder visibility and word count
     if (editorPlaceholder) {
@@ -109,17 +74,6 @@ export async function loadNote(note, editor, currentNoteTitle, saveCurrentNoteCa
     if (wordCountElement) {
         updateWordCount(editor, wordCountElement);
     }
-
-    // Update title bar - ALWAYS set it when loading a note
-    const noteTitle = extractTitleFromContent(noteContent);
-    currentNote.title = noteTitle;
-    
-    // Limit title bar display to 15 characters max
-    let displayTitle = noteTitle;
-    if (displayTitle.length > 15) {
-        displayTitle = displayTitle.substring(0, 12) + '...';
-    }
-    currentNoteTitle.textContent = displayTitle;
 
     // Apply font settings
     if (applyNoteFontSettingsCallback) {
@@ -146,18 +100,14 @@ export async function loadNote(note, editor, currentNoteTitle, saveCurrentNoteCa
 }
 
 // Create new note
-export async function createNewNote(editor, currentNoteTitle, saveCurrentNoteCallback, applyNoteFontSettingsCallback, placeholderTexts, editorPlaceholder) {
+export async function createNewNote(editor, saveCurrentNoteCallback, applyNoteFontSettingsCallback, placeholderTexts, editorPlaceholder) {
     // Close sidebar when creating a new note
     closeSidebar();
 
     // Save current note before creating new one
     if (currentNote) {
-        const hasUnsavedChanges = isNoteDirty || 
-            normalizeHtmlForComparison(currentNote.originalContent) !== normalizeHtmlForComparison(editor.innerHTML);
-        if (hasUnsavedChanges) {
-            do {
-                if (!await saveCurrentNoteCallback()) return false;
-            } while (currentNote && currentNote.originalContent !== editor.innerHTML);
+        while (currentNote && currentNote.originalContent !== editor.innerHTML) {
+            if (!await saveCurrentNoteCallback()) return false;
         }
     }
 
@@ -188,9 +138,6 @@ export async function createNewNote(editor, currentNoteTitle, saveCurrentNoteCal
     editor.innerHTML = '';
     updateWordCount(editor, document.getElementById('wordCount'));
 
-    // Update title display
-    currentNoteTitle.textContent = 'New Note';
-
     // Set random placeholder text and make it visible
     if (placeholderTexts && editorPlaceholder) {
         const randomIndex = Math.floor(Math.random() * placeholderTexts.length);
@@ -213,14 +160,12 @@ export async function createNewNote(editor, currentNoteTitle, saveCurrentNoteCal
 
 // Save current note - optimized to update cache directly without reloading all notes
 let pendingSave = Promise.resolve();
-export function saveCurrentNote(editor, currentNoteTitle, sidebarCallbacks) {
+export function saveCurrentNote(editor, sidebarCallbacks) {
     if (!currentNote) return Promise.resolve(true);
+    const live = withLiveContent(currentNote);
     const snapshot = {
-        ...currentNote,
-        title: extractTitleFromContent(editor.innerHTML),
-        content: editor.innerHTML,
-        updatedAt: isNoteDirty || currentNote.originalContent !== editor.innerHTML
-            ? new Date().toISOString() : currentNote.updatedAt
+        ...live,
+        updatedAt: live.content === currentNote.originalContent ? currentNote.updatedAt : new Date().toISOString()
     };
     const save = async () => {
         const status = document.getElementById('saveStatus');
@@ -241,6 +186,8 @@ export function saveCurrentNote(editor, currentNoteTitle, sidebarCallbacks) {
             sidebarCallbacks?.renderList?.();
             return true;
         } catch (error) {
+            // Nothing on disk is confirmed any more, so every later check must retry.
+            if (currentNote?.id === snapshot.id) currentNote.originalContent = null;
             setIsNoteDirty(true);
             status.textContent = 'Save failed — retry with ' + (navigator.platform.includes('Mac') ? 'Cmd+S' : 'Ctrl+S');
             console.error('Error saving note:', error);
@@ -257,8 +204,7 @@ export async function togglePinNote(note, renderListCallback) {
 
     try {
         const isPinned = !note.isPinned;
-        const source = currentNote?.id === note.id ? currentNote : note;
-        const updatedData = { ...source, isPinned };
+        const updatedData = { ...withLiveContent(note), isPinned };
 
         // Save to storage
         const result = await window.electronAPI.saveNote(updatedData);

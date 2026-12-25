@@ -29,7 +29,11 @@ function formatDateTime(isoString) {
 
 // Keep the editor's HTML as the note body. Markdown export is deliberately separate:
 // Markdown cannot represent every blank line, underline, or literal formatting marker.
+// The exact tags the editor writes. HTML made only of these has nothing to remove.
+const SAFE_TAG = /<\/?(?:div|p|br|h[1-3]|strong|b|em|i|u|s|strike|ul|ol|li|blockquote|pre|code|span)>|<(?:ul|li) data-marker="(?:dash|bullet)">|<ol start="\d+">/g;
+
 function sanitizeNoteHtml(html) {
+  if (!(html || '').replace(SAFE_TAG, '').includes('<')) return html || '';
   const { parseHTML } = require('linkedom');
   const { document } = parseHTML('<html><body></body></html>');
   document.body.innerHTML = html || '';
@@ -63,7 +67,11 @@ async function convertHtmlToMarkdown(htmlContent) {
   } });
   service.addRule('underline', { filter: 'u', replacement: content => `<u>${content}</u>` });
   service.addRule('strike', { filter: ['s', 'strike'], replacement: content => `~~${content}~~` });
-  return service.turndown(sanitizeNoteHtml(htmlContent));
+  const { document } = require('linkedom').parseHTML('<html><body></body></html>');
+  document.body.innerHTML = sanitizeNoteHtml(htmlContent);
+  // The editor keeps a nested list beside its parent item; Markdown needs it inside.
+  document.querySelectorAll('li + ul,li + ol').forEach(list => list.previousElementSibling.append(list));
+  return service.turndown(document.body.innerHTML);
 }
 
 function convertHtmlToText(htmlContent) {
@@ -80,6 +88,10 @@ async function convertMarkdownToHtml(markdownContent, legacyUnderline = false) {
   const parser = new Marked({ breaks: true });
   const listRenderer = new Renderer();
   parser.use({ renderer: {
+    // Blank lines in the file are blank lines in the note.
+    space(token) {
+      return '<div><br></div>'.repeat(Math.max(0, token.raw.split('\n').length - 2));
+    },
     list(token) {
       listRenderer.parser = this.parser;
       const html = listRenderer.list(token);
@@ -94,7 +106,9 @@ async function convertMarkdownToHtml(markdownContent, legacyUnderline = false) {
       return `<${tag}>${this.parser.parseInline(token.tokens)}</${tag}>`;
     }
   } });
-  return sanitizeNoteHtml(parser.parse(text)) || '<div><br></div>';
+  // The editor shows newlines literally, so the ones marked puts between blocks would become gaps.
+  const html = parser.parse(text.trimEnd()).replace(/(<\/?(?:p|h[1-6]|ul|ol|li|blockquote|pre)\b[^>]*>)\n+/g, '$1');
+  return sanitizeNoteHtml(html) || '<div><br></div>';
 }
 
 // JSON scalar values are YAML-compatible and safely preserve quotes and newlines.

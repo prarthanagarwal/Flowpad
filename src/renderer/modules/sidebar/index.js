@@ -2,13 +2,16 @@
 // Handles sidebar open/close and note list rendering
 
 import { currentNote, allNotes, allFolders, currentFolder } from '../../state.js';
-import { escapeHtml, getPlainText } from '../../utils/dom.js';
+import { escapeHtml, getNoteText } from '../../utils/dom.js';
 import { getDisplayTextForNote, categorizeNotesByTime } from '../../utils/time.js';
 
 // DOM References
 let sidebar;
 let sidebarOverlay;
 let notesList;
+let onSidebarOpen;
+
+export const isSidebarOpen = () => sidebar.classList.contains('open');
 
 // Initialize sidebar references
 export function initSidebarElements() {
@@ -19,7 +22,8 @@ export function initSidebarElements() {
 
 // Toggle sidebar visibility
 export function toggleSidebar() {
-    const isOpening = !sidebar.classList.contains('open');
+    const isOpening = !isSidebarOpen();
+    if (isOpening) onSidebarOpen();
     sidebar.classList.toggle('open');
     sidebarOverlay.classList.toggle('show');
 
@@ -126,7 +130,7 @@ function createNoteListItem(note, loadNoteCallback, deleteNoteCallback, showMove
     }
 
     const displayText = getDisplayTextForNote(note);
-    const { title, bodyPreview } = extractTitleAndBodyFromContent(note.content);
+    const { title, preview: bodyPreview } = getNoteText(note);
 
     // Apply character limit for sidebar title display
     let displayTitle = title;
@@ -224,51 +228,9 @@ function createNoteListItem(note, loadNoteCallback, deleteNoteCallback, showMove
     return div;
 }
 
-// Extract title and body from content using DOM-based parsing
-function extractTitleAndBodyFromContent(content) {
-    const lines = getPlainText(content).split('\n').map(line => line.trim()).filter(Boolean);
-    return { title: lines[0] || 'New Note', bodyPreview: (lines[1] || '').slice(0, 50) };
-}
-
-// Update a specific note's title in the sidebar
-export function updateSidebarNoteTitle(note) {
-    if (!note) return;
-
-    const noteElement = document.querySelector(`[data-note-id="${note.id}"]`);
-    if (noteElement) {
-        const titleElement = noteElement.querySelector('.note-item-title');
-        const metaElement = noteElement.querySelector('.note-item-meta');
-
-        const { title, bodyPreview } = extractTitleAndBodyFromContent(note.content);
-
-        if (titleElement) {
-            let displayTitle = title;
-            if (displayTitle.length > 25) {
-                displayTitle = displayTitle.substring(0, 22) + '...';
-            }
-            const pinIconHtml = note.isPinned ? `<i class="ph-fill ph-push-pin note-pin-badge" title="Pinned Note"></i> ` : '';
-            titleElement.innerHTML = `${pinIconHtml}${escapeHtml(displayTitle)}`;
-        }
-
-        if (metaElement) {
-            let previewElement = metaElement.querySelector('.note-item-preview');
-
-            if (bodyPreview) {
-                if (!previewElement) {
-                    previewElement = document.createElement('span');
-                    previewElement.className = 'note-item-preview';
-                    metaElement.appendChild(previewElement);
-                }
-                previewElement.textContent = bodyPreview;
-            } else if (previewElement) {
-                previewElement.remove();
-            }
-        }
-    }
-}
-
 // Initialize sidebar event listeners
-export function initSidebar() {
+export function initSidebar(openCallback) {
+    onSidebarOpen = openCallback;
     initSidebarElements();
     
     const historyBtn = document.getElementById('historyBtn');
@@ -286,5 +248,3 @@ export function initSidebar() {
         sidebarOverlay.addEventListener('click', closeSidebar);
     }
 }
-
-export { extractTitleAndBodyFromContent };

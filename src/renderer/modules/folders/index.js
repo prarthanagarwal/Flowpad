@@ -2,6 +2,7 @@
 // Handles folder CRUD operations and folder tabs
 
 import * as state from '../../state.js';
+import { withLiveContent } from '../notes/index.js';
 import { startFolderRename } from '../ui/contextMenu.js';
 
 // ===== FOLDER CRUD =====
@@ -87,9 +88,8 @@ export async function deleteFolder(folderId) {
 }
 
 export async function moveNoteToFolder(note, folderId) {
-    const source = state.currentNote?.id === note.id ? state.currentNote : note;
     const folderName = state.allFolders.find(folder => folder.id === folderId)?.name || null;
-    const result = await window.electronAPI.saveNote({ ...source, folder: folderId, folderName });
+    const result = await window.electronAPI.saveNote({ ...withLiveContent(note), folder: folderId, folderName });
     if (!result.success) throw new Error(result.error);
     state.updateNoteInCache(note.id, { folder: folderId, folderName });
     if (state.currentNote?.id === note.id) {

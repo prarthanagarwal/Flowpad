@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getWindowBounds: () => ipcRenderer.invoke('get-window-bounds'),
   saveWindowBounds: (bounds) => ipcRenderer.invoke('save-window-bounds', bounds),
   
+  // Native paste, so the menu item and the shortcut share one code path
+  paste: () => ipcRenderer.invoke('paste'),
+
   // App control
   closeApp: () => ipcRenderer.invoke('close-app'),
   minimizeWindow: () => ipcRenderer.invoke('minimize-window'),

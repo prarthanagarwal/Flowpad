@@ -96,10 +96,6 @@ body.light-mode .app-icon {
     opacity: 0.8;
 }
 
-body.light-mode .current-note-title {
-    color: #2d2d2d;
-}
-
 body.light-mode .sidebar {
     background-color: #fefae0;
     border-left: 1px solid #e0e0e0;
@@ -278,10 +274,6 @@ body.light-mode .format-section-divider {
     background-color: #d0d0d0;
 }
 
-body.light-mode .editor .list-marker {
-    color: #666;
-}
-
 body.light-mode .sidebar-overlay {
     background-color: rgba(255, 255, 255, 0.3);
 }
@@ -362,18 +354,6 @@ body.light-mode .notes-list::-webkit-scrollbar-thumb:hover {
     width: 16px;
     height: 16px;
     object-fit: contain;
-}
-
-.current-note-title {
-    font-size: 13px;
-    color: #fff;
-    font-weight: 500;
-    max-width: clamp(80px, 25vw, 300px); /* Responsive max-width */
-    min-width: 50px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex-shrink: 1; /* Allow shrinking when space is limited */
 }
 
 /* Main Content */
@@ -820,6 +800,9 @@ body.light-mode .note-context-menu .context-menu-separator {
 /* .category-notes is a semantic container for notes in each category */
 
 .note-item {
+    /* Skip layout for rows scrolled out of view, so long histories open instantly */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
     padding: 8px 20px;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -1367,68 +1350,19 @@ body.light-mode .note-context-menu .context-menu-separator {
     color: #fff;
 }
 
-/* First Line Title Styles */
-.editor .title-line {
-    font-size: 26px;
-    font-weight: 700;
-    line-height: 1.3;
-    margin-bottom: 8px;
-}
-
 /* Text Style Classes for the editor */
-.editor h1,
-.editor .line-title,
-.editor .text-title {
+.editor h1 {
     font-size: 30px;
     font-weight: bold;
     line-height: 1.3;
     margin: 8px 0;
-    display: block;
 }
 
-.editor h2,
-.editor .line-heading,
-.editor .text-heading {
+.editor h2 {
     font-size: 22px;
     font-weight: bold;
     line-height: 1.4;
     margin: 6px 0;
-    display: block;
-}
-
-.editor .line-body,
-.editor .text-body {
-    font-size: 18px;
-    font-weight: normal;
-    line-height: 1.6;
-    margin: 4px 0;
-    display: block;
-}
-
-/* Bullet and numbered list improvements */
-.editor .bullet-list,
-.editor .numbered-list {
-    margin: 8px 0;
-    padding-left: 0;
-}
-
-.editor .list-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    margin: 2px 0;
-    line-height: 1.6;
-}
-
-.editor .list-marker {
-    flex-shrink: 0;
-    color: #888;
-    min-width: 16px;
-}
-
-.editor .list-content {
-    flex: 1;
-    outline: none;
 }
 
 /* Rich text formatting */
@@ -1446,16 +1380,6 @@ body.light-mode .note-context-menu .context-menu-separator {
 
 .editor s {
     text-decoration: line-through;
-}
-
-.editor ul,
-.editor ol {
-    padding-left: 20px;
-    margin: 10px 0;
-}
-
-.editor li {
-    margin: 5px 0;
 }
 
 /* Hide icons in normal view - only show at minimum width */
@@ -1627,8 +1551,7 @@ body.light-mode .close-btn:hover {
 /* Ensure no-drag regions on interactive window controls & titles */
 .window-controls,
 .window-control-btn,
-.app-title,
-.current-note-title {
+.app-title {
     -webkit-app-region: no-drag;
 }
 
@@ -1645,8 +1568,7 @@ body.light-mode .note-pin-badge {
 
 
 #saveStatus { font-size: 11px; color: #888; }
-.editor ul, .editor ol { margin: 0; }
-.editor li { margin: 0; }
+.editor ul, .editor ol { margin: 0; padding-left: 28px; }
 
 /* Preserve the marker the writer typed, including through nested list levels. */
 .editor [data-marker="dash"] {

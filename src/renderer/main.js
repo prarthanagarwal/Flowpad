@@ -5,7 +5,7 @@
 import * as state from './state.js';
 
 // Utilities
-import { normalizeHtmlForComparison, focusEditor, getPlainText } from './utils/dom.js';
+import { focusEditor, getNoteText } from './utils/dom.js';
 import { formatTime } from './utils/time.js';
 
 // UI Modules
@@ -15,7 +15,7 @@ import { initFullscreen, toggleFullscreen } from './modules/ui/fullscreen.js';
 import { initContextMenu, setNoteContextCallbacks, showMoveNoteMenu, showFolderContextMenu } from './modules/ui/contextMenu.js';
 
 // Sidebar
-import { initSidebar, closeSidebar, toggleSidebar, renderNotesList } from './modules/sidebar/index.js';
+import { initSidebar, closeSidebar, isSidebarOpen, toggleSidebar, renderNotesList } from './modules/sidebar/index.js';
 
 // Notes
 import {
@@ -24,15 +24,14 @@ import {
     saveCurrentNote,
     deleteNote as deleteNoteHandler,
     togglePinNote,
-    loadNotes,
-    updateTitleFromContent
+    loadNotes
 } from './modules/notes/index.js';
 
 // Editor
 import {
     initEditor,
     initFormatting,
-    handleListEnter,
+    handleListKey,
     executeCommand
 } from './modules/editor/index.js';
 
@@ -56,7 +55,6 @@ const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
 // ===== DOM ELEMENTS =====
 let editor;
 let editorPlaceholder;
-let currentNoteTitle;
 let wordCount;
 let currentTime;
 let searchNotes;
@@ -67,7 +65,6 @@ async function initialize() {
     // Get DOM references
     editor = document.getElementById('editor');
     editorPlaceholder = document.getElementById('editorPlaceholder');
-    currentNoteTitle = document.getElementById('currentNoteTitle');
     wordCount = document.getElementById('wordCount');
     currentTime = document.getElementById('currentTime');
     searchNotes = document.getElementById('searchNotes');
@@ -76,7 +73,7 @@ async function initialize() {
     window.electronAPI.onBeforeClose(async () => {
         clearTimeout(autoSaveTimeout);
         editor.contentEditable = 'false';
-        const saved = !state.currentNote || (!state.isNoteDirty && state.currentNote.originalContent === editor.innerHTML) || await handleSaveCurrentNote();
+        const saved = !state.currentNote || state.currentNote.originalContent === editor.innerHTML || await handleSaveCurrentNote();
         if (!saved) editor.contentEditable = 'true';
         window.electronAPI.finishClose(saved);
     });
@@ -93,7 +90,10 @@ async function initialize() {
     initTheme();
     initDropdowns();
     initFullscreen();
-    initSidebar();
+    initSidebar(() => {
+        autoSave();
+        renderNotes();
+    });
     initContextMenu(executeCommand);
     initEditor(editor, editorPlaceholder, wordCount, handleEditorInput);
     initFormatting();
@@ -104,7 +104,7 @@ async function initialize() {
     // THEN load data and render
     await loadFolders();
     initFolders(doRenderNotesList, showFolderContextMenu); // Initialize folder tabs with callbacks
-    await loadNotesAndRender();
+    await loadNotes();
 
     // Setup event listeners
     setupEventListeners();
@@ -129,11 +129,7 @@ async function initialize() {
     document.body.dataset.ready = 'true';
 
     // Auto-save timer (backup - runs every 30s)
-    setInterval(() => {
-        if (state.currentNote && state.currentNote.originalContent !== editor.innerHTML) {
-            autoSave();
-        }
-    }, 30000);
+    setInterval(autoSave, 30000);
 }
 
 // ===== SETTINGS =====
@@ -217,16 +213,16 @@ async function loadFolders() {
 }
 
 // ===== NOTES =====
-async function loadNotesAndRender() {
-    await loadNotes();
-    doRenderNotesList();
+// Opening the sidebar renders it, so a closed one never needs rebuilding.
+function doRenderNotesList() {
+    if (isSidebarOpen()) renderNotes();
 }
 
-function doRenderNotesList() {
+function renderNotes() {
     const query = searchNotes?.value.toLowerCase().trim();
     const notes = query ? state.allNotes.filter(note =>
         (state.currentFolder === 'all' || note.folder === state.currentFolder) &&
-        ((note.title || '').toLowerCase().includes(query) || getPlainText(note.content).toLowerCase().includes(query))) : null;
+        ((note.title || '').toLowerCase().includes(query) || getNoteText(note).search.includes(query))) : null;
     renderNotesList(notes, handleLoadNote, handleDeleteNote, showMoveNoteMenu, handleTogglePinNote);
 }
 
@@ -236,18 +232,18 @@ async function handleTogglePinNote(note) {
 
 let pendingTransition = Promise.resolve();
 function handleLoadNote(note) {
-    pendingTransition = pendingTransition.then(() => loadNote(note, editor, currentNoteTitle, handleSaveCurrentNote, applyNoteFontSettings, editorPlaceholder, wordCount));
+    pendingTransition = pendingTransition.then(() => loadNote(note, editor, handleSaveCurrentNote, applyNoteFontSettings, editorPlaceholder, wordCount));
     return pendingTransition;
 }
 
 function handleCreateNewNote() {
-    pendingTransition = pendingTransition.then(() => createNewNote(editor, currentNoteTitle, handleSaveCurrentNote, applyNoteFontSettings, placeholderTexts, editorPlaceholder));
+    pendingTransition = pendingTransition.then(() => createNewNote(editor, handleSaveCurrentNote, applyNoteFontSettings, placeholderTexts, editorPlaceholder));
     return pendingTransition;
 }
 
 async function handleSaveCurrentNote() {
     // Pass callbacks for sidebar updates - no full reload needed
-    return await saveCurrentNote(editor, currentNoteTitle, { renderList: doRenderNotesList });
+    return await saveCurrentNote(editor, { renderList: doRenderNotesList });
 }
 
 async function handleDeleteNote(noteId) {
@@ -256,51 +252,24 @@ async function handleDeleteNote(noteId) {
 
 // ===== AUTO-SAVE =====
 let autoSaveTimeout;
-function debouncedAutoSave() {
+function autoSave() {
     clearTimeout(autoSaveTimeout);
-    autoSaveTimeout = setTimeout(() => {
-        if (state.currentNote) {
-            const hasContentChanged = state.isNoteDirty ||
-                normalizeHtmlForComparison(state.currentNote.originalContent) !== normalizeHtmlForComparison(editor.innerHTML);
-
-            if (hasContentChanged) {
-                autoSave();
-            }
-        }
-    }, 1500);
+    if (state.currentNote && state.isNoteDirty && state.currentNote.originalContent !== editor.innerHTML) return handleSaveCurrentNote();
 }
 
-async function autoSave() {
-    if (state.currentNote) {
-        const hasContentChanged = state.isNoteDirty ||
-            normalizeHtmlForComparison(state.currentNote.originalContent) !== normalizeHtmlForComparison(editor.innerHTML);
-
-        if (hasContentChanged) {
-            await handleSaveCurrentNote();
-        }
-    }
-}
-
-// ===== EDITOR INPUT HANDLER =====
-function handleEditorInput(_e) {
-    if (state.currentNote) {
-        state.currentNote.content = editor.innerHTML;
-        updateTitleFromContent(editor, currentNoteTitle);
-
-        const hasChanged = normalizeHtmlForComparison(state.currentNote.originalContent) !==
-                          normalizeHtmlForComparison(editor.innerHTML);
-        if (hasChanged) {
-            state.setIsNoteDirty(true);
-            debouncedAutoSave();
-        }
-    }
+// Runs on every keystroke: anything that reads the whole note belongs in autoSave.
+function handleEditorInput() {
+    if (!state.currentNote) return;
+    state.setIsNoteDirty(true);
+    clearTimeout(autoSaveTimeout);
+    autoSaveTimeout = setTimeout(autoSave, 1500);
 }
 
 // ===== KEYBOARD HANDLING =====
 function handleKeyDown(e) {
-    // Handle Enter for lists
-    if (e.key === 'Enter' || e.key === 'Tab') {
-        if (handleListEnter(e)) {
+    // List keys
+    if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'Backspace') {
+        if (handleListKey(e)) {
             return;
         }
     }
@@ -531,7 +500,7 @@ window.addEventListener('load', () => {
 // Native Reload must not discard the edit waiting for the autosave debounce.
 let savingBeforeReload = false;
 window.addEventListener('beforeunload', event => {
-    if (!state.currentNote || (!state.isNoteDirty && state.currentNote.originalContent === editor.innerHTML)) return;
+    if (!state.currentNote || state.currentNote.originalContent === editor.innerHTML) return;
     event.preventDefault();
     event.returnValue = false;
     if (savingBeforeReload) return;

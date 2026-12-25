@@ -63,7 +63,7 @@ Only one app process may write a profile at a time. Launching the app again focu
 
 ## Verification
 
-- `npm test`: 13 storage/conversion tests and 51 real Electron scenarios.
+- `npm test`: 16 storage/conversion tests and 60 real Electron scenarios, four at a time.
 - `npm run lint`: clean.
 - `npm run build:vite`: renderer, main and preload builds succeed.
 - Electron skill security scan: passes.

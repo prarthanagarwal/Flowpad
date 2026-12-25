@@ -1,7 +1,6 @@
 // ===== CONTEXT MENU MANAGEMENT =====
 // Handles all context menus: editor, note, and folder
 
-import { insertPlainText } from '../editor/index.js';
 import { applyTextStyle } from '../editor/formatting.js';
 import { escapeHtml } from '../../utils/dom.js';
 import * as state from '../../state.js';
@@ -108,57 +107,6 @@ export function hideContextMenu() {
     }
 }
 
-// Clipboard operations
-export async function handleCopy(_editor) {
-    try {
-        const selection = window.getSelection();
-        if (selection.rangeCount > 0) {
-            const selectedText = selection.toString();
-            if (selectedText) {
-                await navigator.clipboard.writeText(selectedText);
-                console.log('Text copied successfully');
-            }
-        }
-    } catch (err) {
-        console.error('Copy failed:', err);
-        try {
-            document.execCommand('copy');
-        } catch (execErr) {
-            console.error('ExecCommand copy also failed:', execErr);
-            alert('Copy functionality is not available. Please use Ctrl+C instead.');
-        }
-    }
-}
-
-export async function handleCut(editor) {
-    try {
-        const selection = window.getSelection();
-        if (selection.rangeCount > 0) {
-            const selectedText = selection.toString();
-            if (selectedText) {
-                await navigator.clipboard.writeText(selectedText);
-                document.execCommand('delete');
-                editor.dispatchEvent(new Event('input', { bubbles: true }));
-                console.log('Text cut successfully');
-            }
-        }
-    } catch (err) {
-        console.error('Cut failed:', err);
-        try {
-            document.execCommand('cut');
-            editor.dispatchEvent(new Event('input', { bubbles: true }));
-        } catch (execErr) {
-            console.error('ExecCommand cut also failed:', execErr);
-            alert('Cut functionality is not available. Please use Ctrl+X instead.');
-        }
-    }
-}
-
-export async function handleContextMenuPaste() {
-    try { insertPlainText(await navigator.clipboard.readText()); }
-    catch (error) { console.error('Paste failed:', error); }
-}
-
 export function handleSelectAll(editor) {
     const selection = window.getSelection();
     const range = document.createRange();
@@ -202,7 +150,7 @@ function showNoteContextMenu(event, note, moveOnly = false) {
                 const folderItem = document.createElement('div');
                 folderItem.className = 'context-menu-item';
                 folderItem.dataset.folderId = folder.id;
-                folderItem.innerHTML = `<i class="ph ph-folder-simple" style="font-size: 12px;"></i> ${folder.name}`;
+                folderItem.innerHTML = `<i class="ph ph-folder-simple" style="font-size: 12px;"></i> ${escapeHtml(folder.name)}`;
                 folderItem.addEventListener('click', () => handleMoveNote(note, folder.id));
                 container.appendChild(folderItem);
             });
@@ -582,15 +530,17 @@ export function initContextMenu(executeCommand) {
         switch (action) {
             // Editor context menu actions
             case 'copy':
-                await handleCopy(editor);
+                document.execCommand('copy');
                 hideContextMenu();
                 break;
             case 'cut':
-                await handleCut(editor);
+                // Chromium ignores an edit command issued from inside another one.
+                document.execCommand('copy');
+                document.execCommand('delete');
                 hideContextMenu();
                 break;
             case 'paste':
-                await handleContextMenuPaste(editor);
+                await window.electronAPI.paste();
                 hideContextMenu();
                 break;
             case 'select-all':

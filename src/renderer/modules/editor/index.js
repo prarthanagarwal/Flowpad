@@ -3,6 +3,8 @@ export * from './formatting.js';
 
 import { checkForListActivation, insertBulletList, insertNumberedList } from './lists.js';
 import { updateFormatButtonStates, updateTextStyleUI, handleFormattingReset } from './formatting.js';
+import { initClipboard } from './clipboard.js';
+import { endUndoStep } from '../../utils/dom.js';
 import { closeFormattingDropdown } from '../ui/dropdowns.js';
 
 export function updatePlaceholder(editor, placeholder) {
@@ -15,29 +17,22 @@ export function updateWordCount(editor, element) {
     element.textContent = `${count} word${count === 1 ? '' : 's'}`;
 }
 
-export function insertPlainText(text) {
-    const editor = document.getElementById('editor');
-    editor.focus();
-    // Keep ZWJ/ZWNJ: they are meaningful in emoji and many writing systems.
-    document.execCommand('insertText', false, text.replace(/\r\n?/g, '\n'));
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-export function handlePaste(e) {
-    e.preventDefault();
-    const text = e.clipboardData?.getData('text/plain');
-    if (text) insertPlainText(text);
-}
-
+let wordCountTimeout;
 export function initEditor(editor, placeholder, wordCount, onInput) {
     document.execCommand('defaultParagraphSeparator', false, 'div');
     editor.addEventListener('input', e => {
-        if (!e.isComposing && e.inputType === 'insertText' && /[ \u00a0]$/.test(e.data || '')) checkForListActivation();
+        if (!e.isComposing && e.inputType === 'insertText' && /[ \u00a0]$/.test(e.data || '')) {
+            // Undo goes back a word at a time instead of a whole run of typing.
+            endUndoStep();
+            checkForListActivation();
+        }
         updatePlaceholder(editor, placeholder);
-        updateWordCount(editor, wordCount);
-        onInput(e);
+        // Counting lays out the whole note, so wait for a pause in typing.
+        clearTimeout(wordCountTimeout);
+        wordCountTimeout = setTimeout(updateWordCount, 100, editor, wordCount);
+        onInput();
     });
-    editor.addEventListener('paste', handlePaste);
+    initClipboard(editor);
     editor.addEventListener('keydown', handleFormattingReset);
     document.addEventListener('selectionchange', () => {
         updateFormatButtonStates();

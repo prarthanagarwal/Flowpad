@@ -143,6 +143,8 @@ function setupWindowHandlers(mainWindow) {
     }
   });
 
+  handle('paste', event => event.sender.paste());
+
   // Minimize window
   handle('minimize-window', async () => {
     try {

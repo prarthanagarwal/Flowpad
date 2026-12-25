@@ -2,6 +2,7 @@
 // Handles text formatting commands and styles
 
 import { setActiveTextStyle } from '../../state.js';
+import { leaveList } from './lists.js';
 
 // Text style configurations - using HTML tags for proper undo support
 const textStyleConfigs = {
@@ -47,6 +48,8 @@ export function applyTextStyle(style) {
     const styleConfig = textStyleConfigs[targetStyle] || textStyleConfigs.body;
     const editor = document.getElementById('editor');
 
+    // A heading around a list would restyle every item in it.
+    if (targetStyle !== 'body') leaveList();
     // Use execCommand formatBlock - this integrates with browser's undo stack
     document.execCommand('formatBlock', false, styleConfig.tag);
 

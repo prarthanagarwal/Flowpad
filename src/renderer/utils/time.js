@@ -6,6 +6,21 @@ export function formatTime(date = new Date()) {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+// Creating a formatter costs far more than using one. Rebuild them when the computer changes time zone.
+let formats;
+function getFormats(now) {
+    const offset = now.getTimezoneOffset();
+    if (formats?.offset !== offset) {
+        formats = {
+            offset,
+            time: new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' }),
+            day: new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' }),
+            date: new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', year: 'numeric' })
+        };
+    }
+    return formats;
+}
+
 // Get display text for note (time for recent, date for older)
 export function getDisplayTextForNote(note) {
     const noteDate = new Date(note.updatedAt);
@@ -17,7 +32,7 @@ export function getDisplayTextForNote(note) {
 
     // Show time for today and yesterday
     if (noteDateOnly.getTime() === today.getTime() || noteDateOnly.getTime() === yesterday.getTime()) {
-        return noteDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return getFormats(now).time.format(noteDate);
     }
 
     // Show date for older entries
@@ -26,11 +41,11 @@ export function getDisplayTextForNote(note) {
 
     // If it's the same year, show month and day
     if (noteYear === currentYear) {
-        return noteDate.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        return getFormats(now).day.format(noteDate);
     }
 
     // If it's a different year, show month, day, and year
-    return noteDate.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    return getFormats(now).date.format(noteDate);
 }
 
 // Categorize notes by time periods with Pinned at top

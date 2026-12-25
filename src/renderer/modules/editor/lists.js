@@ -1,21 +1,38 @@
 import { getCurrentBlock } from '../../utils/dom.js';
 
+const selectedElement = () => {
+    const { anchorNode } = window.getSelection();
+    return anchorNode?.nodeType === Node.TEXT_NODE ? anchorNode.parentElement : anchorNode;
+};
+
+function selectedItems(editor) {
+    const selection = window.getSelection();
+    const range = selection.getRangeAt(0);
+    return selection.isCollapsed ? [selectedElement().closest('li')].filter(Boolean)
+        : [...editor.querySelectorAll('li')].filter(item => range.intersectsNode(item));
+}
+
+export function leaveList() {
+    while (selectedElement()?.closest('li') && document.execCommand('outdent'));
+}
+
 // Let Chromium own list structure, cursor splitting, numbering, and undo history.
 function toggleList(command, marker = 'bullet') {
     const editor = document.getElementById('editor');
     editor.focus();
     const selection = window.getSelection();
     if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return;
-    document.execCommand(command, false, null);
+    // The bullet button on a dash list changes its marker instead of removing the list.
+    const restyle = command === 'insertUnorderedList' && selectedItems(editor).some(item =>
+        item.parentElement.tagName === 'UL' && (item.closest('[data-marker]')?.dataset.marker ?? marker) !== marker);
+    if (!restyle) {
+        if (selectedElement().closest('h1,h2,h3')) document.execCommand('formatBlock', false, 'div');
+        document.execCommand(command, false, null);
+    }
     if (command === 'insertUnorderedList') {
-        const active = selection.anchorNode.nodeType === Node.TEXT_NODE
-            ? selection.anchorNode.parentElement : selection.anchorNode;
-        const list = active.closest('ul');
+        const list = selectedElement().closest('ul');
         if (list && !list.hasAttribute('data-marker')) list.setAttribute('data-marker', marker);
-        const range = selection.getRangeAt(0);
-        const items = selection.isCollapsed ? [active.closest('li')].filter(Boolean)
-            : [...editor.querySelectorAll('li')].filter(item => range.intersectsNode(item));
-        items.forEach(item => item.setAttribute('data-marker', marker));
+        selectedItems(editor).forEach(item => item.setAttribute('data-marker', marker));
     }
     editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -32,8 +49,7 @@ export function checkForListActivation() {
     const editor = document.getElementById('editor');
     const selection = window.getSelection();
     if (!selection.isCollapsed || !editor.contains(selection.anchorNode)) return;
-    const element = selection.anchorNode.nodeType === Node.TEXT_NODE
-        ? selection.anchorNode.parentElement : selection.anchorNode;
+    const element = selectedElement();
     if (element.closest('li,pre,code')) return;
     const block = element.closest('div,p,h1,h2,h3,blockquote') || editor;
     const before = selection.getRangeAt(0).cloneRange();
@@ -51,7 +67,7 @@ export function checkForListActivation() {
         }
     }
     const prefix = before.toString().replace(/\u00a0/g, ' ');
-    const match = prefix.match(/^(?:[-*•] |(\d+)\. )$/);
+    const match = prefix.match(/^(?:[-*•]|(\d+)[.)]) $/);
     if (!match) return;
     selection.removeAllRanges();
     selection.addRange(before);
@@ -67,26 +83,37 @@ export function checkForListActivation() {
         document.execCommand('insertParagraph');
     }
     toggleList(match[1] ? 'insertOrderedList' : 'insertUnorderedList', prefix[0] === '-' ? 'dash' : 'bullet');
-    const active = selection.anchorNode.nodeType === Node.TEXT_NODE
-        ? selection.anchorNode.parentElement : selection.anchorNode;
-    if (match[1] && match[1] !== '1') active.closest('ol')?.setAttribute('start', match[1]);
+    if (match[1] && match[1] !== '1') selectedElement().closest('ol')?.setAttribute('start', match[1]);
 }
 
-export function handleListEnter(e) {
+export function handleListKey(e) {
     if (e.isComposing || (e.key === 'Enter' && e.shiftKey)) return false;
     const selection = window.getSelection();
     const editor = document.getElementById('editor');
     if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return false;
-    const element = selection.anchorNode.nodeType === Node.TEXT_NODE
-        ? selection.anchorNode.parentElement : selection.anchorNode;
-    if (e.key === 'Tab' && element.closest('li')) {
+    const item = selectedElement().closest('li');
+    if (e.key === 'Tab' && item) {
         e.preventDefault();
+        // An item can only nest under one before it.
+        if (!e.shiftKey && !selectedItems(editor)[0].previousElementSibling) return true;
         document.execCommand(e.shiftKey ? 'outdent' : 'indent');
+        if (!selectedElement().closest('li')) document.execCommand('formatBlock', false, 'div');
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+    }
+    if (e.key === 'Backspace') {
+        if (!item || !selection.isCollapsed) return false;
+        const before = selection.getRangeAt(0).cloneRange();
+        before.setStart(item, 0);
+        if (before.toString()) return false;
+        e.preventDefault();
+        document.execCommand('outdent');
+        if (!selectedElement().closest('li')) document.execCommand('formatBlock', false, 'div');
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         return true;
     }
     // Quotes remain plain text, with native paragraph insertion preserving the tail at the caret.
-    if (e.key === 'Enter' && !element.closest('li')) {
+    if (e.key === 'Enter' && !item) {
         const block = getCurrentBlock();
         if (block && /^>\s/.test(block.textContent)) {
             e.preventDefault();
